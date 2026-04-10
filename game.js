@@ -25,6 +25,7 @@ const game = {
   victorySongPlayed: false,
   paused: false,
   showHelp: false,
+  fullscreenPrompt: false,
 };
 
 const isMobileLike = window.matchMedia("(pointer: coarse)").matches;
@@ -77,6 +78,16 @@ const notePattern = [
   "000011110000",
 ];
 
+const NOTE_PIXEL_DIM = 12;
+const NOTE_RENDER_SCALE = isMobileLike ? 3.75 : 3.1;
+const NOTE_SIZE = NOTE_PIXEL_DIM * NOTE_RENDER_SCALE;
+const CRITIC_RENDER_SCALE = NOTE_RENDER_SCALE;
+const CRITIC_WIDTH = 10 * CRITIC_RENDER_SCALE;
+const CRITIC_HEIGHT = 12 * CRITIC_RENDER_SCALE;
+const POOP_RENDER_SIZE = NOTE_RENDER_SCALE * (12 / 3);
+const POOP_HIT_W = POOP_RENDER_SIZE * 3;
+const POOP_HIT_H = POOP_RENDER_SIZE * 2;
+
 const musicState = {
   ctx: null,
   master: null,
@@ -101,7 +112,7 @@ function ensureAudio() {
   if (!AC) return;
   musicState.ctx = new AC();
   musicState.master = musicState.ctx.createGain();
-  musicState.master.gain.value = 0.33;
+  musicState.master.gain.value = 0.62;
   musicState.master.connect(musicState.ctx.destination);
   musicState.ready = true;
 }
@@ -364,8 +375,8 @@ function drawHUD() {
 
 function drawNote(note) {
   const shadow = note.kind === "good" ? "rgba(47,141,255,0.35)" : "rgba(255,49,89,0.35)";
-  drawPixelSprite(notePattern, note.x + 2, note.y + 2, 2, shadow);
-  drawPixelSprite(notePattern, note.x, note.y, 2, note.kind === "good" ? "#7ab3ff" : "#ff6b86");
+  drawPixelSprite(notePattern, note.x + 2, note.y + 2, NOTE_RENDER_SCALE, shadow);
+  drawPixelSprite(notePattern, note.x, note.y, NOTE_RENDER_SCALE, note.kind === "good" ? "#7ab3ff" : "#ff6b86");
 }
 
 function aabb(a, b) {
@@ -383,22 +394,24 @@ function isDirtyMoment() {
 }
 
 function spawnNote(kind = "good") {
+  const hitboxBonus = isMobileLike ? 8 : 4;
   notes.push({
-    x: Math.random() * (W - 24),
-    y: -26,
-    w: 24,
-    h: 24,
+    x: Math.random() * (W - NOTE_SIZE),
+    y: -NOTE_SIZE - 2,
+    w: NOTE_SIZE + hitboxBonus,
+    h: NOTE_SIZE + hitboxBonus,
     speed: 150 + Math.random() * 90,
     kind,
   });
 }
 
 function spawnPigeon() {
+  const hitboxBonus = isMobileLike ? 5 : 3;
   pigeons.push({
-    x: Math.random() * (W - 36),
-    y: -40,
-    w: 36,
-    h: 42,
+    x: Math.random() * (W - CRITIC_WIDTH),
+    y: -CRITIC_HEIGHT - 4,
+    w: CRITIC_WIDTH + hitboxBonus,
+    h: CRITIC_HEIGHT + hitboxBonus,
     speed: 125 + Math.random() * 90 + game.time * 3,
     wobble: Math.random() * Math.PI * 2,
   });
@@ -408,10 +421,10 @@ function spawnPigeon() {
 
 function spawnBossPoop() {
   poops.push({
-    x: boss.x + boss.w / 2 - 6,
+    x: boss.x + boss.w / 2 - POOP_HIT_W / 2,
     y: boss.y + boss.h - 10,
-    w: 14,
-    h: 16,
+    w: POOP_HIT_W,
+    h: POOP_HIT_H,
     speed: 260,
   });
 }
@@ -696,13 +709,28 @@ function drawPauseOverlay() {
   ctx.fillText("P або Esc - продовжити", W / 2 - 135, H / 2 + 34);
 }
 
+function drawFullscreenPrompt() {
+  ctx.fillStyle = "rgba(0,0,0,0.74)";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#eaf0ff";
+  ctx.font = "700 36px Segoe UI";
+  ctx.fillText("Повний екран не відкрився", W / 2 - 250, H / 2 - 54);
+  ctx.font = "600 22px Segoe UI";
+  ctx.fillStyle = "#9cc5ff";
+  ctx.fillText("Натисни кнопку FS внизу екрана", W / 2 - 175, H / 2 - 12);
+  ctx.fillStyle = "#ffb3c3";
+  ctx.fillText("або через меню браузера: На весь екран", W / 2 - 220, H / 2 + 24);
+  ctx.fillStyle = "#f2ba7e";
+  ctx.fillText("Гра на паузі до ввімкнення fullscreen", W / 2 - 205, H / 2 + 66);
+}
+
 function render() {
   drawBackground(game.time);
   drawBossTauntBackdrop();
 
   for (const n of notes) drawNote(n);
-  for (const p of pigeons) drawPigeonInSuit(p.x, p.y, 3);
-  for (const p of poops) drawPoop(p.x, p.y, 5);
+  for (const p of pigeons) drawPigeonInSuit(p.x, p.y, CRITIC_RENDER_SCALE);
+  for (const p of poops) drawPoop(p.x, p.y, POOP_RENDER_SIZE);
   if (boss.active) {
     drawBossPigeon();
     ctx.fillStyle = "rgba(10,13,22,0.75)";
@@ -747,6 +775,7 @@ function render() {
   }
   if (game.showHelp) drawHelpPopup();
   if (game.paused) drawPauseOverlay();
+  if (game.fullscreenPrompt) drawFullscreenPrompt();
 }
 
 let last = performance.now();
@@ -819,10 +848,34 @@ function fitCanvasToViewport() {
   canvas.style.height = `${fitWidth / aspect}px`;
 }
 
+function requestFullscreenCompat(el) {
+  if (!el) return null;
+  if (el.requestFullscreen) return el.requestFullscreen();
+  if (el.webkitRequestFullscreen) return el.webkitRequestFullscreen();
+  if (el.msRequestFullscreen) return el.msRequestFullscreen();
+  return null;
+}
+
+function showFullscreenPromptPause() {
+  if (!isMobileLike) return;
+  if (game.state !== "play" && game.state !== "boss") return;
+  game.fullscreenPrompt = true;
+  game.paused = true;
+  clearCanvasTouchMove();
+}
+
+function clearFullscreenPromptPause() {
+  if (!game.fullscreenPrompt) return;
+  game.fullscreenPrompt = false;
+  game.paused = false;
+}
+
 async function toggleFullscreen() {
   try {
     if (!document.fullscreenElement) {
-      if (wrap && wrap.requestFullscreen) await wrap.requestFullscreen();
+      const firstTry = requestFullscreenCompat(wrap);
+      if (!firstTry) requestFullscreenCompat(document.documentElement);
+      if (firstTry && typeof firstTry.then === "function") await firstTry;
     } else if (document.exitFullscreen) {
       await document.exitFullscreen();
     }
@@ -831,25 +884,43 @@ async function toggleFullscreen() {
   }
 }
 
-async function ensureFullscreenOnMobileStart() {
+function ensureFullscreenOnMobileStart() {
   if (!isMobileLike) return;
   if (document.fullscreenElement) return;
-  await toggleFullscreen();
+  const res = requestFullscreenCompat(wrap) || requestFullscreenCompat(document.documentElement);
+  if (!res) {
+    showFullscreenPromptPause();
+    return;
+  }
+  if (typeof res.then === "function") {
+    res
+      .then(() => {
+        if (!document.fullscreenElement) showFullscreenPromptPause();
+      })
+      .catch(() => {
+        showFullscreenPromptPause();
+      });
+    return;
+  }
+  setTimeout(() => {
+    if (!document.fullscreenElement) showFullscreenPromptPause();
+  }, 350);
 }
 
-async function startGameFromUserAction() {
+function startGameFromUserAction() {
   ensureAudio();
   if (game.state === "intro") {
     game.state = "play";
-    await ensureFullscreenOnMobileStart();
+    // Trigger fullscreen synchronously inside user gesture on touch devices.
+    ensureFullscreenOnMobileStart();
     fitCanvasToViewport();
   }
 }
 
 if (btnStart) {
-  btnStart.addEventListener("pointerdown", async (e) => {
+  btnStart.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    await startGameFromUserAction();
+    startGameFromUserAction();
   });
 }
 
@@ -870,9 +941,9 @@ if (btnHelp) {
 }
 
 if (btnFullscreen) {
-  btnFullscreen.addEventListener("pointerdown", async (e) => {
+  btnFullscreen.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    await toggleFullscreen();
+    toggleFullscreen();
   });
 }
 
@@ -904,10 +975,10 @@ function setDirectionByCanvasPointer(clientX) {
   keys.right = delta > 0;
 }
 
-canvas.addEventListener("pointerdown", async (e) => {
+canvas.addEventListener("pointerdown", (e) => {
   if (e.pointerType !== "touch") return;
   e.preventDefault();
-  await startGameFromUserAction();
+  startGameFromUserAction();
   canvasPointerId = e.pointerId;
   setDirectionByCanvasPointer(e.clientX);
   canvas.setPointerCapture(e.pointerId);
@@ -935,6 +1006,10 @@ canvas.addEventListener("pointercancel", clearCanvasTouchMove);
 
 window.addEventListener("resize", fitCanvasToViewport);
 document.addEventListener("fullscreenchange", fitCanvasToViewport);
+document.addEventListener("fullscreenchange", () => {
+  fitCanvasToViewport();
+  if (document.fullscreenElement) clearFullscreenPromptPause();
+});
 
 window.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
