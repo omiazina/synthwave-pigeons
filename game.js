@@ -1,5 +1,11 @@
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
+const wrap = document.querySelector(".wrap");
+const btnStart = document.getElementById("btn-start");
+const btnPause = document.getElementById("btn-pause");
+const btnHelp = document.getElementById("btn-help");
+const btnFullscreen = document.getElementById("btn-fullscreen");
+const btnRestart = document.getElementById("btn-restart");
 
 const W = canvas.width;
 const H = canvas.height;
@@ -20,6 +26,8 @@ const game = {
   paused: false,
   showHelp: false,
 };
+
+const isMobileLike = window.matchMedia("(pointer: coarse)").matches;
 
 const oleg = {
   x: W / 2 - 20,
@@ -769,5 +777,173 @@ window.addEventListener("keyup", (e) => {
   if (k === "d" || e.key === "ArrowRight") keys.right = false;
 });
 
+function bindHoldButton(button, onDown, onUp) {
+  if (!button) return;
+  button.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    ensureAudio();
+    onDown();
+  });
+  button.addEventListener("pointerup", (e) => {
+    e.preventDefault();
+    onUp();
+  });
+  button.addEventListener("pointercancel", onUp);
+  button.addEventListener("lostpointercapture", onUp);
+}
+
+function fitCanvasToViewport() {
+  if (!wrap) return;
+  const aspect = W / H;
+  const isFullscreen = document.fullscreenElement === wrap;
+  const wrapStyle = window.getComputedStyle(wrap);
+  const padX = parseFloat(wrapStyle.paddingLeft) + parseFloat(wrapStyle.paddingRight);
+  const padY = parseFloat(wrapStyle.paddingTop) + parseFloat(wrapStyle.paddingBottom);
+  const title = wrap.querySelector("h1");
+  const subtitle = wrap.querySelector(".subtitle");
+  const controls = wrap.querySelector(".controls");
+  const mobileControls = wrap.querySelector(".mobile-controls");
+  const reservedY = isFullscreen
+    ? 8
+    : padY +
+      (title ? title.offsetHeight : 0) +
+      (subtitle ? subtitle.offsetHeight : 0) +
+      (controls ? controls.offsetHeight : 0) +
+      (mobileControls ? mobileControls.offsetHeight : 0) +
+      42;
+
+  const maxByWidth = Math.max(260, (isFullscreen ? window.innerWidth : wrap.clientWidth) - padX);
+  const maxByHeight = Math.max(180, window.innerHeight - reservedY);
+  const fitWidth = Math.min(maxByWidth, maxByHeight * aspect);
+  canvas.style.width = `${fitWidth}px`;
+  canvas.style.height = `${fitWidth / aspect}px`;
+}
+
+async function toggleFullscreen() {
+  try {
+    if (!document.fullscreenElement) {
+      if (wrap && wrap.requestFullscreen) await wrap.requestFullscreen();
+    } else if (document.exitFullscreen) {
+      await document.exitFullscreen();
+    }
+  } catch {
+    // Silent fail for unsupported browsers.
+  }
+}
+
+async function ensureFullscreenOnMobileStart() {
+  if (!isMobileLike) return;
+  if (document.fullscreenElement) return;
+  await toggleFullscreen();
+}
+
+async function startGameFromUserAction() {
+  ensureAudio();
+  if (game.state === "intro") {
+    game.state = "play";
+    await ensureFullscreenOnMobileStart();
+    fitCanvasToViewport();
+  }
+}
+
+if (btnStart) {
+  btnStart.addEventListener("pointerdown", async (e) => {
+    e.preventDefault();
+    await startGameFromUserAction();
+  });
+}
+
+if (btnPause) {
+  btnPause.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    ensureAudio();
+    if (game.state === "play" || game.state === "boss") game.paused = !game.paused;
+  });
+}
+
+if (btnHelp) {
+  btnHelp.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    ensureAudio();
+    game.showHelp = !game.showHelp;
+  });
+}
+
+if (btnFullscreen) {
+  btnFullscreen.addEventListener("pointerdown", async (e) => {
+    e.preventDefault();
+    await toggleFullscreen();
+  });
+}
+
+if (btnRestart) {
+  btnRestart.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    ensureAudio();
+    if (game.state === "gameover" || game.state === "victory") resetGame();
+  });
+}
+
+canvas.addEventListener("touchmove", (e) => {
+  e.preventDefault();
+}, { passive: false });
+
+let canvasPointerId = null;
+function setDirectionByCanvasPointer(clientX) {
+  const rect = canvas.getBoundingClientRect();
+  const localX = clientX - rect.left;
+  const olegCenterX = ((oleg.x + oleg.w / 2) / W) * rect.width;
+  const delta = localX - olegCenterX;
+  const deadZone = Math.max(10, rect.width * 0.02);
+  if (Math.abs(delta) <= deadZone) {
+    keys.left = false;
+    keys.right = false;
+    return;
+  }
+  keys.left = delta < 0;
+  keys.right = delta > 0;
+}
+
+canvas.addEventListener("pointerdown", async (e) => {
+  if (e.pointerType !== "touch") return;
+  e.preventDefault();
+  await startGameFromUserAction();
+  canvasPointerId = e.pointerId;
+  setDirectionByCanvasPointer(e.clientX);
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "touch" || canvasPointerId !== e.pointerId) return;
+  e.preventDefault();
+  setDirectionByCanvasPointer(e.clientX);
+});
+
+function clearCanvasTouchMove() {
+  canvasPointerId = null;
+  keys.left = false;
+  keys.right = false;
+}
+
+canvas.addEventListener("pointerup", (e) => {
+  if (canvasPointerId !== e.pointerId) return;
+  e.preventDefault();
+  clearCanvasTouchMove();
+});
+
+canvas.addEventListener("pointercancel", clearCanvasTouchMove);
+
+window.addEventListener("resize", fitCanvasToViewport);
+document.addEventListener("fullscreenchange", fitCanvasToViewport);
+
+window.addEventListener("keydown", (e) => {
+  const k = e.key.toLowerCase();
+  if (k === "f") {
+    e.preventDefault();
+    toggleFullscreen();
+  }
+});
+
 resetGame();
+fitCanvasToViewport();
 requestAnimationFrame(loop);

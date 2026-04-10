@@ -12,20 +12,21 @@
 
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
-  place-items: center;
+  place-items: start center;
   font-family: "Segoe UI", Tahoma, sans-serif;
   background:
     radial-gradient(circle at 15% 20%, rgba(255, 49, 89, 0.18), transparent 40%),
     radial-gradient(circle at 80% 70%, rgba(47, 141, 255, 0.2), transparent 42%),
     var(--bg);
   color: var(--text);
+  touch-action: manipulation;
 }
 
 .wrap {
   width: min(100%, 1020px);
-  padding: 20px;
+  padding: 12px 20px 14px;
 }
 
 h1 {
@@ -41,12 +42,17 @@ h1 {
 }
 
 canvas {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
   border: 2px solid #20283f;
   border-radius: 12px;
   background: linear-gradient(#090b11, #151729);
   box-shadow: 0 0 25px rgba(47, 141, 255, 0.25), inset 0 0 30px rgba(255, 49, 89, 0.08);
   image-rendering: pixelated;
+  touch-action: none;
 }
 
 .controls {
@@ -56,4 +62,94 @@ canvas {
   flex-wrap: wrap;
   font-size: 14px;
   opacity: 0.88;
+}
+
+.mobile-controls {
+  display: none;
+  margin-top: 12px;
+  gap: 10px;
+}
+
+.mobile-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mobile-controls button {
+  border: 1px solid #2c3551;
+  background: rgba(11, 14, 24, 0.9);
+  color: #e7ebff;
+  border-radius: 10px;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 8px 12px;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.mobile-controls button:active {
+  transform: translateY(1px);
+  border-color: #4f87db;
+}
+
+@media (max-width: 900px) {
+  .wrap {
+    padding: 8px 8px 10px;
+  }
+
+  h1 {
+    margin-bottom: 2px;
+    font-size: 21px;
+  }
+
+  .subtitle {
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+
+  .controls {
+    font-size: 12px;
+    gap: 10px;
+  }
+
+  .mobile-controls {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .mobile-actions button {
+    min-width: 56px;
+  }
+}
+
+.wrap:fullscreen,
+.wrap:-webkit-full-screen {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  padding: 4px;
+  display: grid;
+  grid-template-rows: auto;
+  align-content: center;
+}
+
+.wrap:fullscreen h1,
+.wrap:-webkit-full-screen h1,
+.wrap:fullscreen .subtitle,
+.wrap:-webkit-full-screen .subtitle,
+.wrap:fullscreen .controls,
+.wrap:-webkit-full-screen .controls,
+.wrap:fullscreen .mobile-controls,
+.wrap:-webkit-full-screen .mobile-controls {
+  display: none;
+}
+
+.wrap:fullscreen canvas,
+.wrap:-webkit-full-screen canvas {
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  border-radius: 0;
 }
